@@ -418,11 +418,85 @@ static inline unsigned long
 kbase_mm_get_unmapped_area_helper(struct mm_struct *mm, struct file *filp, unsigned long addr,
 				  unsigned long len, unsigned long pgoff, unsigned long flags)
 {
-#if (KERNEL_VERSION(6, 10, 0) <= LINUX_VERSION_CODE)
+#if (KERNEL_VERSION(6, 19, 0) <= LINUX_VERSION_CODE)
+	(void)mm;
+	return mm_get_unmapped_area(filp, addr, len, pgoff, flags);
+#elif (KERNEL_VERSION(6, 10, 0) <= LINUX_VERSION_CODE)
 	return mm_get_unmapped_area(mm, filp, addr, len, pgoff, flags);
 #else
 	return mm->get_unmapped_area(filp, addr, len, pgoff, flags);
 #endif
 }
+
+/*
+ * Compatibility with recent mainline kernels
+ */
+#include <linux/timer.h>
+#include <linux/hrtimer.h>
+#include <linux/dma-fence.h>
+#include <linux/shmem_fs.h>
+#include <linux/mm.h>
+
+/* del_timer() and del_timer_sync() were renamed in v6.2 and removed later */
+#if KERNEL_VERSION(6, 2, 0) <= LINUX_VERSION_CODE
+#undef del_timer
+#define del_timer(timer) timer_delete(timer)
+#undef del_timer_sync
+#define del_timer_sync(timer) timer_delete_sync(timer)
+#endif
+
+/* hrtimer_init() was replaced by hrtimer_setup(), which also sets the callback */
+static inline void kbase_hrtimer_setup(struct hrtimer *timer,
+				       enum hrtimer_restart (*function)(struct hrtimer *),
+				       clockid_t clock_id, enum hrtimer_mode mode)
+{
+#if KERNEL_VERSION(6, 13, 0) <= LINUX_VERSION_CODE
+	hrtimer_setup(timer, function, clock_id, mode);
+#else
+	hrtimer_init(timer, clock_id, mode);
+	timer->function = function;
+#endif
+}
+
+/* dma_fence_signal() returns void since v7.0 */
+static inline int kbase_dma_fence_signal(struct dma_fence *fence)
+{
+#if KERNEL_VERSION(7, 0, 0) <= LINUX_VERSION_CODE
+	if (test_bit(DMA_FENCE_FLAG_SIGNALED_BIT, &fence->flags))
+		return -EINVAL;
+	dma_fence_signal(fence);
+	return 0;
+#else
+	return dma_fence_signal(fence);
+#endif
+}
+
+/* shmem_file_setup() takes a vma_flags_t since v7.0 */
+static inline struct file *kbase_shmem_file_setup_noreserve(const char *name, loff_t size)
+{
+#if KERNEL_VERSION(7, 0, 0) <= LINUX_VERSION_CODE
+	return shmem_file_setup(name, size, mk_vma_flags(VMA_NORESERVE_BIT));
+#else
+	return shmem_file_setup(name, size, VM_NORESERVE);
+#endif
+}
+
+/*
+ * Since v6.17, drivers can no longer mark their own pages as movable, so
+ * page migration cannot be supported: it is never enabled and the helpers
+ * are turned into no-ops.
+ */
+#if KERNEL_VERSION(6, 17, 0) <= LINUX_VERSION_CODE
+#define KBASE_PAGE_MIGRATION_UNSUPPORTED 1
+#define __SetPageMovable(page, ops) \
+	do { \
+		(void)(page); \
+		(void)(ops); \
+	} while (0)
+#define __ClearPageMovable(page) \
+	do { \
+		(void)(page); \
+	} while (0)
+#endif
 
 #endif /* _VERSION_COMPAT_DEFS_H_ */

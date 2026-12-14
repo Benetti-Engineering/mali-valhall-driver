@@ -768,6 +768,11 @@ void kbase_mem_migrate_init(struct kbase_device *kbdev)
 	 * integer for a negative value to see if insmod parameter was
 	 * passed in at all (it will override the default negative value).
 	 */
+#ifdef KBASE_PAGE_MIGRATION_UNSUPPORTED
+	if (kbase_page_migration_enabled > 0)
+		dev_warn(kbdev->dev, "Page migration is not supported on this kernel.");
+	kbase_page_migration_enabled = 0;
+#endif
 	if (kbase_page_migration_enabled < 0) {
 		if (kbase_is_large_pages_enabled())
 			static_branch_inc(&page_migration_static_key);

@@ -45,9 +45,19 @@ The mainline device tree binding is used: [arm,mali-valhall-csf.yaml](https://gi
 
 ## Firmware
 
-The CSF firmware matching this driver is
-`drivers/gpu/arm/valhall/mali_csffw.bin`. It must be installed as
-`/lib/firmware/mali_csffw.bin`.
+The CSF firmware is not part of this repository: it is a binary
+distributed by Arm and the SoC vendors under their own terms. The driver
+loads it from `/lib/firmware` when the GPU is first used.
+
+The default file name is `g29p1-11eac0.mali_csffw.bin`. Another name can
+be given with the `fw_name=` module parameter or with the
+`firmware-name` property of the GPU device tree node.
+
+The driver accepts images with header format version 0.3, for example
+`firmware/g610/mali_csffw.bin` of the Rockchip
+[libmali](https://github.com/JeffyCN/mirrors/tree/libmali) repository.
+This combination is not tested on hardware yet.
+
 ## Build and installation
 
 ```

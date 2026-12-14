@@ -337,7 +337,13 @@ config MALI_VALHALL_TRACE_POWER_GPU_WORK_PERIOD
 config MALI_CSF_INCLUDE_FW
 	depends on MALI_VALHALL && MALI_VALHALL_CSF_SUPPORT
 	bool "Whether to include CSF firmware into driver"
-	default y
+	default n
+	help
+	  Build the CSF firmware into the driver, from a mali_csffw.h
+	  header that has to be provided: the firmware is not part of
+	  this repository.
+
+	  If unsure, say N: the firmware is loaded from /lib/firmware.
 
 # source "$(MALI_KCONFIG_EXT_PREFIX)drivers/gpu/arm/valhall/tests/Kconfig"
 

@@ -128,6 +128,11 @@ ccflags-y = \
     -DMALI_JIT_PRESSURE_LIMIT_BASE=$(MALI_JIT_PRESSURE_LIMIT_BASE) \
     -DMALI_PLATFORM_DIR=$(MALI_PLATFORM_DIR)
 
+# WQ_PERCPU is an enum value, so it cannot be tested by the preprocessor
+ifneq ($(shell grep -s WQ_PERCPU $(srctree)/include/linux/workqueue.h),)
+    ccflags-y += -DKBASE_HAVE_WQ_PERCPU
+endif
+
 ifneq ($(KBUILD_EXTMOD),)
     ccflags-y += $(MALI_EXTMOD_CCFLAGS)
     ccflags-y += -DCONFIG_MALI_PLATFORM_NAME='"$(MALI_PLATFORM_DIR)"'

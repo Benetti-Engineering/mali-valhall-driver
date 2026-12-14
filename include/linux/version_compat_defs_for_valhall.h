@@ -25,6 +25,7 @@
 #include <linux/version.h>
 #include <linux/highmem.h>
 #include <linux/timer.h>
+#include <linux/workqueue.h>
 #include <linux/iopoll.h>
 #include <linux/bitmap.h>
 #include <linux/math64.h>
@@ -833,6 +834,15 @@ static inline struct file *kbase_shmem_file_setup_noreserve(const char *name, lo
 	do { \
 		(void)(page); \
 	} while (0)
+#endif
+
+/*
+ * Since v6.17 (and some stable kernels) a workqueue must be either WQ_PERCPU
+ * or WQ_UNBOUND. WQ_PERCPU is what kernels without the flag do by default. It
+ * is an enum value, so its presence is detected from Kbuild.
+ */
+#ifndef KBASE_HAVE_WQ_PERCPU
+#define WQ_PERCPU 0
 #endif
 
 #endif /* _VERSION_COMPAT_DEFS_H_ */

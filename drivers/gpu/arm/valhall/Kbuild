@@ -36,6 +36,13 @@ else
 endif
 
 #
+# Default configuration of out-of-tree builds, as Kconfig is not available
+#
+ifneq ($(KBUILD_EXTMOD),)
+    include $(src)/Kbuild.defaults
+endif
+
+#
 # Prevent misuse when Kernel configurations are not present by default
 # in out-of-tree builds
 #
@@ -120,6 +127,11 @@ ccflags-y = \
     -DMALI_RELEASE_NAME=$(MALI_RELEASE_NAME) \
     -DMALI_JIT_PRESSURE_LIMIT_BASE=$(MALI_JIT_PRESSURE_LIMIT_BASE) \
     -DMALI_PLATFORM_DIR=$(MALI_PLATFORM_DIR)
+
+ifneq ($(KBUILD_EXTMOD),)
+    ccflags-y += $(MALI_EXTMOD_CCFLAGS)
+    ccflags-y += -DCONFIG_MALI_PLATFORM_NAME='"$(MALI_PLATFORM_DIR)"'
+endif
 
 ifeq ($(KBUILD_EXTMOD),)
 # in-tree

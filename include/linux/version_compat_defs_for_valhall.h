@@ -620,8 +620,10 @@ static inline void kbase_lockdep_assert_not_held(struct mutex *lock)
 #endif
 }
 
+/* list_count_nodes() was added in v6.3 and backported to some stable kernels */
 #if KERNEL_VERSION(6, 3, 0) > LINUX_VERSION_CODE
-static inline size_t list_count_nodes(struct list_head *head)
+#define list_count_nodes kbase_list_count_nodes
+static inline size_t kbase_list_count_nodes(struct list_head *head)
 {
 	struct list_head *pos;
 	size_t count = 0;
@@ -770,7 +772,6 @@ static inline int of_changeset_add_prop_string_array(struct of_changeset *ocs,
  */
 #include <linux/timer.h>
 #include <linux/hrtimer.h>
-#include <linux/dma-fence.h>
 #include <linux/shmem_fs.h>
 #include <linux/mm.h>
 
@@ -843,6 +844,12 @@ static inline struct file *kbase_shmem_file_setup_noreserve(const char *name, lo
  */
 #ifndef KBASE_HAVE_WQ_PERCPU
 #define WQ_PERCPU 0
+#endif
+
+/* SYSTEM_SLEEP_PM_OPS() was added in v5.17 */
+#include <linux/pm.h>
+#ifndef SYSTEM_SLEEP_PM_OPS
+#define SYSTEM_SLEEP_PM_OPS(suspend_fn, resume_fn) SET_SYSTEM_SLEEP_PM_OPS(suspend_fn, resume_fn)
 #endif
 
 #endif /* _VERSION_COMPAT_DEFS_H_ */

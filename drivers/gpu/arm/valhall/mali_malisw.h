@@ -28,7 +28,13 @@
 
 #include <linux/version.h>
 
-#if (KERNEL_VERSION(6, 11, 0) > LINUX_VERSION_CODE)
+/*
+ * MIN() and MAX() are provided by the kernel since v6.11 and by some stable
+ * kernels.
+ */
+#include <linux/kernel.h>
+
+#ifndef MIN
 /**
  * MIN - Return the lesser of two values.
  * @x: value1
@@ -38,7 +44,9 @@
  * Refer to MAX macro for more details
  */
 #define MIN(x, y) ((x) < (y) ? (x) : (y))
+#endif
 
+#ifndef MAX
 /**
  * MAX - Return the greater of two values.
  * @x: value1

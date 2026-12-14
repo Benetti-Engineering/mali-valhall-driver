@@ -46,6 +46,39 @@
 #include <soc/rockchip/rockchip_system_monitor.h>
 #endif
 
+/*
+ * The is_cooling_device member of struct devfreq_dev_profile, which makes
+ * devfreq register the cooling device by itself, only exists in recent
+ * kernels.
+ */
+#if KERNEL_VERSION(5, 15, 0) <= LINUX_VERSION_CODE
+#define KBASE_DEVFREQ_HAS_IS_COOLING_DEVICE 1
+#define kbase_devfreq_is_cooling_device(dp) ((dp)->is_cooling_device)
+#else
+#define KBASE_DEVFREQ_HAS_IS_COOLING_DEVICE 0
+#define kbase_devfreq_is_cooling_device(dp) ((void)(dp), false)
+#endif
+
+/*
+ * Before v4.11 the OPPs were protected by RCU instead of being reference
+ * counted.
+ */
+#if KERNEL_VERSION(4, 11, 0) <= LINUX_VERSION_CODE
+#define kbase_opp_lock() do { } while (0)
+#define kbase_opp_put_unlock(opp) \
+	do { \
+		if (!IS_ERR(opp)) \
+			dev_pm_opp_put(opp); \
+	} while (0)
+#else
+#define kbase_opp_lock() rcu_read_lock()
+#define kbase_opp_put_unlock(opp) \
+	do { \
+		(void)(opp); \
+		rcu_read_unlock(); \
+	} while (0)
+#endif
+
 static struct devfreq_simple_ondemand_data ondemand_data;
 
 #if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
@@ -137,7 +170,7 @@ static int kbase_devfreq_target(struct device *dev, unsigned long *freq, u32 fla
 	struct rockchip_opp_info *opp_info = &kbdev->opp_info;
 #endif
 	struct dev_pm_opp *opp;
-	int err;
+	int __maybe_unused err;
 	int ret = 0;
 
 #if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
@@ -145,17 +178,20 @@ static int kbase_devfreq_target(struct device *dev, unsigned long *freq, u32 fla
 		return -EINVAL;
 #endif
 
+	kbase_opp_lock();
 	opp = devfreq_recommended_opp(dev, freq, flags);
+	kbase_opp_put_unlock(opp);
 	if (IS_ERR(opp))
 		return PTR_ERR(opp);
-	dev_pm_opp_put(opp);
 
+#if KERNEL_VERSION(4, 15, 0) <= LINUX_VERSION_CODE
 	err = dev_pm_genpd_set_performance_state(kbdev->dev, *freq);
 	/* For ENODEV or EOPNOTSUPP do not return error code */
 	if (err && !((err == -ENODEV) || (err == -EOPNOTSUPP))) {
 		dev_err(dev, "Failed to set opp (%d) (target %lu)\n", err, *freq);
 		return err;
 	}
+#endif
 
 	if (*freq == kbdev->current_nominal_freq)
 		return 0;
@@ -208,7 +244,7 @@ static int kbase_devfreq_status(struct device *dev, struct devfreq_dev_status *s
 	stat->private_data = NULL;
 
 #if defined CONFIG_DEVFREQ_THERMAL
-	if (!kbdev->devfreq_profile.is_cooling_device)
+	if (!kbase_devfreq_is_cooling_device(&kbdev->devfreq_profile))
 		kbase_ipa_reset_data(kbdev);
 #endif
 
@@ -264,12 +300,13 @@ static int kbase_devfreq_init_freq_table(struct kbase_device *kbdev, struct devf
 	 */
 	if (kbdev->pm.backend.gpu_clock_slow_down_wa) {
 		freq = 0;
+		kbase_opp_lock();
 		opp = dev_pm_opp_find_freq_ceil(kbdev->dev, &freq);
+		kbase_opp_put_unlock(opp);
 		if (IS_ERR(opp)) {
 			dev_err(kbdev->dev, "failed to find slowest clock");
 			return 0;
 		}
-		dev_pm_opp_put(opp);
 		dev_info(kbdev->dev, "suspend clock %lu from slowest", freq);
 		kbdev->pm.backend.gpu_clock_suspend_freq = freq;
 	}
@@ -605,10 +642,11 @@ int kbase_devfreq_init(struct kbase_device *kbdev)
 	}
 	kbdev->current_nominal_freq = kbdev->current_freqs[0];
 
+	kbase_opp_lock();
 	opp = devfreq_recommended_opp(kbdev->dev, &kbdev->current_nominal_freq, 0);
+	kbase_opp_put_unlock(opp);
 	if (IS_ERR(opp))
 		return PTR_ERR(opp);
-	dev_pm_opp_put(opp);
 
 	dp = &kbdev->devfreq_profile;
 
@@ -630,8 +668,10 @@ int kbase_devfreq_init(struct kbase_device *kbdev)
 #if IS_ENABLED(CONFIG_DEVFREQ_THERMAL)
 	of_property_read_u32(kbdev->dev->of_node, "dynamic-power-coefficient",
 			     &dyn_power_coeff);
+#if KBASE_DEVFREQ_HAS_IS_COOLING_DEVICE
 	if (dyn_power_coeff)
 		dp->is_cooling_device = true;
+#endif
 #endif
 
 	err = kbase_devfreq_init_core_mask_table(kbdev);
@@ -682,16 +722,22 @@ int kbase_devfreq_init(struct kbase_device *kbdev)
 	kbdev->opp_info.is_rate_volt_checked = true;
 #endif
 #if IS_ENABLED(CONFIG_DEVFREQ_THERMAL)
-	if (!dp->is_cooling_device) {
+	if (!kbase_devfreq_is_cooling_device(dp)) {
 		err = kbase_ipa_init(kbdev);
 		if (err) {
 			dev_err(kbdev->dev, "IPA initialization failed\n");
 			goto ipa_init_failed;
 		}
 
+#if KERNEL_VERSION(5, 11, 0) <= LINUX_VERSION_CODE
 		kbdev->devfreq_cooling = devfreq_cooling_em_register(
 				kbdev->devfreq,
 				&kbase_ipa_power_model_ops);
+#else
+		kbdev->devfreq_cooling = of_devfreq_cooling_register_power(
+				kbdev->dev->of_node, kbdev->devfreq,
+				&kbase_ipa_power_model_ops);
+#endif
 		if (IS_ERR(kbdev->devfreq_cooling)) {
 			err = PTR_ERR(kbdev->devfreq_cooling);
 			dev_err(kbdev->dev, "Failed to register cooling device (%d)", err);

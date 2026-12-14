@@ -18,15 +18,16 @@ Supported GPUs: Mali-G310, G510, G610, G710 and later CSF GPUs.
   clock and the `mali` supply.
 - The default configuration of out-of-tree builds is set by `Kbuild`
   (see `drivers/gpu/arm/valhall/Kbuild.defaults`).
-- Compatibility with Linux 6.13 to 7.3.
+- Compatibility with Linux 4.9 to 7.3.
 
 The kernel tree layout is kept, to make it easy to compare with and to
 update from the Rockchip kernel.
 
 ## Status
 
-Build-tested with Linux 7.3 on arm and arm64. **Not tested on hardware
-yet.**
+Build-tested on arm64 with Linux 4.9, 4.14, 4.19, 5.4, 5.10, 5.15, 6.1, 6.6,
+6.12, 6.18 and 7.3 (7.3 also on arm). **Not tested on
+hardware yet.**
 
 Page migration is not available with Linux 6.17 and later.
 

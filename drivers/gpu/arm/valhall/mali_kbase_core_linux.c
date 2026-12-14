@@ -3203,6 +3203,50 @@ void kbase_device_backend_term(struct kbase_device *kbdev)
 	kbase_arbiter_pm_early_term(kbdev);
 }
 
+#if defined(CONFIG_PM_OPP) && defined(CONFIG_REGULATOR) && !IS_ENABLED(CONFIG_ROCKCHIP_OPP)
+/* Tell the OPP core about the "mali" supply. The API changed several times. */
+static int kbase_opp_set_regulator(struct kbase_device *kbdev)
+{
+#if KERNEL_VERSION(6, 0, 0) <= LINUX_VERSION_CODE
+	static const char *const names[] = { "mali", NULL };
+
+	return devm_pm_opp_set_regulators(kbdev->dev, names);
+#elif KERNEL_VERSION(4, 10, 0) <= LINUX_VERSION_CODE
+	static const char *const names[] = { "mali" };
+	struct opp_table *opp_table;
+
+	opp_table = dev_pm_opp_set_regulators(kbdev->dev, names, 1);
+	if (IS_ERR(opp_table))
+		return PTR_ERR(opp_table);
+	kbdev->opp_reg_table = opp_table;
+	return 0;
+#else
+	struct opp_table *opp_table;
+
+	opp_table = dev_pm_opp_set_regulator(kbdev->dev, "mali");
+	if (IS_ERR(opp_table))
+		return PTR_ERR(opp_table);
+	kbdev->opp_reg_table = opp_table;
+	return 0;
+#endif
+}
+
+static void kbase_opp_put_regulator(struct kbase_device *kbdev)
+{
+#if KERNEL_VERSION(6, 0, 0) <= LINUX_VERSION_CODE
+	CSTD_UNUSED(kbdev);
+#elif KERNEL_VERSION(4, 10, 0) <= LINUX_VERSION_CODE
+	if (kbdev->opp_reg_table)
+		dev_pm_opp_put_regulators(kbdev->opp_reg_table);
+	kbdev->opp_reg_table = NULL;
+#else
+	if (kbdev->opp_reg_table)
+		dev_pm_opp_put_regulator(kbdev->opp_reg_table);
+	kbdev->opp_reg_table = NULL;
+#endif
+}
+#endif
+
 int power_control_init(struct kbase_device *kbdev)
 {
 #ifndef CONFIG_OF
@@ -3307,9 +3351,7 @@ int power_control_init(struct kbase_device *kbdev)
 	 * as kbase_devfreq_target() relies on dev_pm_opp_set_rate().
 	 */
 	if (kbdev->nr_regulators > 0) {
-		static const char *const opp_regulator_names[] = { "mali", NULL };
-
-		err = devm_pm_opp_set_regulators(kbdev->dev, opp_regulator_names);
+		err = kbase_opp_set_regulator(kbdev);
 		if (err)
 			dev_warn(kbdev->dev, "Failed to set OPP regulators (%d)\n", err);
 	}
@@ -3351,6 +3393,9 @@ void power_control_term(struct kbase_device *kbdev)
 	kbase_platform_rk_uninit_opp_table(kbdev);
 #else
 	dev_pm_opp_of_remove_table(kbdev->dev);
+#if defined(CONFIG_REGULATOR)
+	kbase_opp_put_regulator(kbdev);
+#endif
 #endif
 #endif /* CONFIG_PM_OPP */
 

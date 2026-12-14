@@ -1093,6 +1093,9 @@ struct kbase_device {
 #if IS_ENABLED(CONFIG_REGULATOR)
 	struct regulator *regulators[BASE_MAX_NR_CLOCKS_REGULATORS];
 	unsigned int nr_regulators;
+#if KERNEL_VERSION(6, 0, 0) > LINUX_VERSION_CODE
+	struct opp_table *opp_reg_table;
+#endif
 #endif /* CONFIG_REGULATOR */
 	char devname[DEVNAME_SIZE];
 	struct kobject *kprcs_kobj;

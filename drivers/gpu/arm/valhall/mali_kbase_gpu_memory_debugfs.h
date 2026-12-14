@@ -27,7 +27,12 @@
 #ifndef _KBASE_GPU_MEMORY_DEBUGFS_H
 #define _KBASE_GPU_MEMORY_DEBUGFS_H
 
+#include <linux/version.h>
+#if KERNEL_VERSION(4, 14, 0) <= LINUX_VERSION_CODE
 #include <linux/compiler_types.h>
+#else
+#include <linux/compiler.h>
+#endif
 #include <linux/types.h>
 
 struct kbase_device;

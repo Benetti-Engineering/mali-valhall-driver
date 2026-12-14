@@ -139,7 +139,11 @@ static const struct sysfs_ops kbase_kctx_sysfs_ops = {
 
 static const struct kobj_type kbase_kctx_ktype = {
 	.sysfs_ops = &kbase_kctx_sysfs_ops,
+#if KERNEL_VERSION(5, 2, 0) <= LINUX_VERSION_CODE
 	.default_groups = (const struct attribute_group *[]) { &kbase_kctx_attr_group, NULL },
+#else
+	.default_attrs = kbase_kctx_attrs,
+#endif
 };
 
 /**
@@ -185,7 +189,7 @@ static int kbase_insert_kctx_to_process(struct kbase_context *kctx)
 		if (unlikely(!scnprintf(kctx_name, 64, "%d", tgid)))
 			return -ENOMEM;
 
-		ret = kobject_init_and_add(&kprcs->kobj, &kbase_kctx_ktype, kctx->kbdev->kprcs_kobj, kctx_name);
+		ret = kobject_init_and_add(&kprcs->kobj, (struct kobj_type *)&kbase_kctx_ktype, kctx->kbdev->kprcs_kobj, kctx_name);
 		if (ret) {
 			dev_err(kctx->kbdev->dev, "Failed to create kctx kobject");
 			kobject_put(&kprcs->kobj);

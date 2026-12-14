@@ -40,18 +40,22 @@
 #include <linux/pm_runtime.h>
 #include "mali_kbase_devfreq.h"
 
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
 #include <soc/rockchip/rockchip_ipa.h>
 #include <soc/rockchip/rockchip_opp_select.h>
 #include <soc/rockchip/rockchip_system_monitor.h>
+#endif
 
 static struct devfreq_simple_ondemand_data ondemand_data;
 
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
 static struct monitor_dev_profile mali_mdevp = {
 	.type = MONITOR_TYPE_DEV,
 	.low_temp_adjust = rockchip_monitor_dev_low_temp_adjust,
 	.high_temp_adjust = rockchip_monitor_dev_high_temp_adjust,
 	.check_rate_volt = rockchip_monitor_check_rate_volt,
 };
+#endif
 
 /**
  * get_voltage() - Get the voltage value corresponding to the nominal frequency
@@ -129,13 +133,17 @@ void kbase_devfreq_opp_translate(struct kbase_device *kbdev, unsigned long freq,
 static int kbase_devfreq_target(struct device *dev, unsigned long *freq, u32 flags)
 {
 	struct kbase_device *kbdev = dev_get_drvdata(dev);
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
 	struct rockchip_opp_info *opp_info = &kbdev->opp_info;
+#endif
 	struct dev_pm_opp *opp;
 	int err;
 	int ret = 0;
 
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
 	if (!opp_info->is_rate_volt_checked)
 		return -EINVAL;
+#endif
 
 	opp = devfreq_recommended_opp(dev, freq, flags);
 	if (IS_ERR(opp))
@@ -152,17 +160,21 @@ static int kbase_devfreq_target(struct device *dev, unsigned long *freq, u32 fla
 	if (*freq == kbdev->current_nominal_freq)
 		return 0;
 
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
 	rockchip_opp_dvfs_lock(opp_info);
 	if (pm_runtime_active(dev))
 		opp_info->is_runtime_active = true;
 	else
 		opp_info->is_runtime_active = false;
+#endif
 	ret = dev_pm_opp_set_rate(dev, *freq);
 	if (!ret) {
 		kbdev->current_nominal_freq = *freq;
 		KBASE_TLSTREAM_AUX_DEVFREQ_TARGET(kbdev, (u64)*freq);
 	}
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
 	rockchip_opp_dvfs_unlock(opp_info);
+#endif
 
 	return ret;
 }
@@ -659,6 +671,7 @@ int kbase_devfreq_init(struct kbase_device *kbdev)
 		goto opp_notifier_failed;
 	}
 
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
 	mali_mdevp.data = kbdev->devfreq;
 	mali_mdevp.opp_info = &kbdev->opp_info;
 	kbdev->mdev_info = rockchip_system_monitor_register(kbdev->dev, &mali_mdevp);
@@ -667,6 +680,7 @@ int kbase_devfreq_init(struct kbase_device *kbdev)
                kbdev->mdev_info = NULL;
 	}
 	kbdev->opp_info.is_rate_volt_checked = true;
+#endif
 #if IS_ENABLED(CONFIG_DEVFREQ_THERMAL)
 	if (!dp->is_cooling_device) {
 		err = kbase_ipa_init(kbdev);

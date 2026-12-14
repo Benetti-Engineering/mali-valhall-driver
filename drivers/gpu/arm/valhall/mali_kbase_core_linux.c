@@ -100,7 +100,9 @@
 #include <mali_kbase_config.h>
 
 #include <linux/pm_opp.h>
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
 #include <soc/rockchip/rockchip_opp_select.h>
+#endif
 #include <linux/pm_runtime.h>
 
 #include <tl/mali_kbase_timeline.h>
@@ -3295,11 +3297,23 @@ int power_control_init(struct kbase_device *kbdev)
 	 * from completing its initialization.
 	 */
 #if defined(CONFIG_PM_OPP)
-#ifdef CONFIG_ARCH_ROCKCHIP
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
        err = kbase_platform_rk_init_opp_table(kbdev);
        if (err)
                dev_err(kbdev->dev, "Failed to init_opp_table (%d)\n", err);
 #else
+#if defined(CONFIG_REGULATOR)
+	/* Let the OPP core scale the "mali" supply together with the clock,
+	 * as kbase_devfreq_target() relies on dev_pm_opp_set_rate().
+	 */
+	if (kbdev->nr_regulators > 0) {
+		static const char *const opp_regulator_names[] = { "mali", NULL };
+
+		err = devm_pm_opp_set_regulators(kbdev->dev, opp_regulator_names);
+		if (err)
+			dev_warn(kbdev->dev, "Failed to set OPP regulators (%d)\n", err);
+	}
+#endif /* CONFIG_REGULATOR */
 	err = dev_pm_opp_of_add_table(kbdev->dev);
 	CSTD_UNUSED(err);
 #endif
@@ -3333,7 +3347,7 @@ void power_control_term(struct kbase_device *kbdev)
 	unsigned int i;
 
 #if defined(CONFIG_PM_OPP)
-#ifdef CONFIG_ARCH_ROCKCHIP
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
 	kbase_platform_rk_uninit_opp_table(kbdev);
 #else
 	dev_pm_opp_of_remove_table(kbdev->dev);
@@ -4542,7 +4556,7 @@ static int kbase_device_suspend(struct device *dev)
 	}
 #endif
 
-#ifdef CONFIG_ARCH_ROCKCHIP
+#if IS_ENABLED(CONFIG_ROCKCHIP_OPP)
 	kbase_platform_rk_enable_regulator(kbdev);
 #endif
 
